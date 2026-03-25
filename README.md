@@ -105,3 +105,32 @@ python -m unittest
 python cryptobot.py run-all
 python cryptobot.py serve --host 127.0.0.1 --port 8000
 ```
+
+## Docker
+
+Собрать образ:
+
+```bash
+docker build -t cryptobot-prediction-api .
+```
+
+Запустить HTTP-сервис:
+
+```bash
+docker run --rm -p 8000:8000 cryptobot-prediction-api
+```
+
+Запустить полную подготовку внутри контейнера:
+
+```bash
+docker run --rm cryptobot-prediction-api run-all
+```
+
+Если нужно сохранять скачанные данные и артефакты между перезапусками, примонтируй каталоги:
+
+```bash
+docker run --rm -p 8000:8000 ^
+  -v ${PWD}/data:/app/data ^
+  -v ${PWD}/artifacts:/app/artifacts ^
+  cryptobot-prediction-api
+```

@@ -1,0 +1,250 @@
+project:
+  name: cryptobot_prediction_api
+  timezone: UTC
+  seed: 42
+
+paths:
+  data_dir: data
+  artifacts_dir: artifacts
+
+data:
+  symbol: BTCUSDT
+  interval: 1h
+  start_date_utc: "2025-01-01"
+  end_date_utc: null
+  spot_exchange: binance_spot
+
+download:
+  freshness_tolerance_steps: 2
+  repair_max_gaps: 10
+  auto_repair_spot_gaps: true
+  http:
+    timeout_sec: 20
+    max_retries: 8
+    backoff_base_sec: 1.0
+    backoff_max_sec: 90.0
+    jitter_sec: 0.5
+    rate_limit_per_sec: 8
+    aggressive_sleep_on_418_sec: 300
+    user_agent: cryptobot-minimal/1.0
+  binance_spot:
+    base_url: https://api.binance.com
+    klines_endpoint: /api/v3/klines
+    limit: 1000
+  binance_futures:
+    enabled: false
+    base_url: https://fapi.binance.com
+    funding_rate_endpoint: /fapi/v1/fundingRate
+    open_interest_hist_endpoint: /futures/data/openInterestHist
+    global_long_short_ratio_endpoint: /futures/data/globalLongShortAccountRatio
+    taker_long_short_ratio_endpoint: /futures/data/takerlongshortRatio
+    period_oi: 1h
+    period_ratio: 1h
+    limit: 500
+    max_history_days_oi: 30
+    max_history_days_ratio: 30
+  cross_asset:
+    enabled: false
+    symbols: []
+  onchain:
+    enabled: false
+    provider: blockchain_com
+    shift_days: 1
+    charts: []
+    timespan: 8years
+  macro_fred:
+    enabled: false
+    base_url: https://fred.stlouisfed.org/graph/fredgraph.csv
+    series: []
+    shift_days: 1
+  sentiment_fng:
+    enabled: false
+    base_url: https://api.alternative.me/fng/
+    format: json
+    limit: 0
+    shift_days: 1
+  crypto_market_data:
+    enabled: false
+    base_url: https://raw.githubusercontent.com/ErcinDedeoglu/crypto-market-data/main/data/daily/
+    datasets: []
+    prefix: cmd_
+    shift_days: 1
+  cftc_cot:
+    enabled: false
+    base_url: https://publicreporting.cftc.gov/resource/gpe5-46if.json
+    contract_market_name: BITCOIN
+    min_year: 2017
+    shift_days: 7
+    max_records: 50000
+
+features:
+  output_filename: dataset_features.csv.gz
+  dropna: false
+  max_nan_frac_per_col: 0.15
+  max_nan_frac_per_col_recent: 0.15
+  nan_frac_recent_window_days: 365
+  spot_history_cleanup:
+    enabled: true
+    bars_after_gap: 24
+  feature_groups:
+    ohlcv_basic:
+      enabled: true
+    ta:
+      enabled: true
+    seasonality:
+      enabled: true
+    volatility_regime:
+      enabled: true
+    microstructure_klines:
+      enabled: true
+    derivatives:
+      enabled: false
+    cross_asset:
+      enabled: false
+    onchain:
+      enabled: false
+    macro:
+      enabled: false
+    sentiment:
+      enabled: false
+    crypto_market_data:
+      enabled: false
+    cftc_cot:
+      enabled: false
+  ohlcv_basic:
+    logret_lags: [1, 2, 3, 6, 12, 24]
+    rolling_windows: [5, 10, 20, 50]
+  ta:
+    rsi_period: 14
+    atr_period: 14
+    bb_period: 20
+    bb_k: 2.0
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    adx_period: 14
+  volatility_regime:
+    realized_vol_windows: [6, 12, 24]
+    parkinson_windows: [6, 24]
+    gk_windows: [24]
+    regime_quantiles: [0.1, 0.9]
+  microstructure_klines:
+    rolling_windows: [5, 20, 50]
+  derivatives:
+    lags: [0, 1, 2, 3, 6, 12, 24]
+    rolling_windows: [12, 24, 72]
+  cross_asset:
+    rolling_windows: [5, 20]
+    ret_lags: [1, 2, 6, 24]
+  external:
+    lags: [1, 2, 3, 6, 12, 24, 48, 72, 168]
+    rolling_windows: [24, 72, 168, 720]
+  coverage:
+    policy: keep_and_impute
+    truncate_quantile: 0.98
+  source_freshness:
+    enabled: true
+    threshold_hours:
+      derivatives: 12
+      onchain: 48
+      macro: 96
+      sentiment: 72
+      alt: 168
+      cftc: 240
+
+modeling:
+  target:
+    flat_quantile: 0.2
+  tasks:
+    binary_up_down: true
+    binary_significant_move: false
+    multiclass_up_flat_down: false
+    threshold_drop_binary: false
+  significant_move:
+    threshold: 0.0025
+    search_thresholds: [0.0015, 0.002, 0.0025, 0.003]
+    min_total_row_frac: 0.2
+    min_holdout_rows: 1000
+  dataset_filter: {}
+  calibration:
+    method: platt
+    min_samples_isotonic: 5000
+  cv:
+    n_folds: 3
+    val_size_days: 14
+    test_size_days: 14
+    min_train_days: 90
+  holdout:
+    days: 30
+    final_calibration_days: 7
+  selection:
+    primary_metric: logloss
+    combo_alpha: 0.7
+    top_k_for_ensemble: 1
+  ensemble:
+    strategy: weighted_average
+  tuning:
+    enabled: false
+    n_trials: 8
+    timeout_sec: 300
+    sampler: tpe
+  models:
+    logistic_regression:
+      enabled: true
+      C: 1.0
+      max_iter: 2000
+    xgboost:
+      enabled: false
+      n_estimators: 400
+      learning_rate: 0.05
+      max_depth: 5
+      subsample: 0.8
+      colsample_bytree: 0.8
+      reg_lambda: 1.0
+      min_child_weight: 1.0
+      tree_method: hist
+      random_state: 42
+      early_stopping_rounds: 30
+    lightgbm:
+      enabled: false
+      n_estimators: 600
+      learning_rate: 0.03
+      num_leaves: 31
+      max_depth: -1
+      subsample: 0.8
+      colsample_bytree: 0.8
+      reg_lambda: 0.0
+      min_child_samples: 30
+      random_state: 42
+      early_stopping_rounds: 50
+
+predict:
+  recent_predictions_keep: 500
+  save_explanations: false
+  explain_top_n: 25
+
+reporting:
+  rolling_windows: [168, 720]
+  top_features: 20
+  top_nan_features: 20
+  top_sources: 12
+  source_recent_days: 90
+  nan_recent_days: 365
+  confidence_thresholds: [0.05, 0.1, 0.15]
+  baseline_positive_proba: 0.55
+  baseline_negative_proba: 0.45
+  figure_dpi: 150
+  recent_only_age_days: 120
+  sparse_keep_recent_days: 45
+  sparse_keep_min_non_nan_frac: 0.6
+  regime_analysis:
+    min_bucket_rows: 120
+    min_month_rows: 40
+    min_followup_total_row_frac: 0.25
+    min_followup_holdout_rows: 600
+    focus_models: [logreg, ensemble]
+
+explain:
+  shap:
+    enabled: false
+    sample_size: 2000

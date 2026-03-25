@@ -1,0 +1,12 @@
+numpy==2.3.2
+pandas==2.3.1
+requests==2.32.4
+PyYAML==6.0.3
+scikit-learn==1.7.1
+matplotlib==3.10.5
+tqdm==4.67.2
+joblib==1.5.1
+
+# Optional if you later want tree models instead of the default minimal logistic setup.
+# xgboost>=2.0,<4
+# lightgbm>=4.0,<5
